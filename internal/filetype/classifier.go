@@ -37,12 +37,21 @@ type Meta struct {
 }
 
 var buildDirNames = map[string]bool{
-	"build":        true,
-	"node_modules": true,
-	"__pycache__":  true,
-	"target":       true,
-	"dist":         true,
-	"out":          true,
+	"build":               true,
+	"bin":                 true,
+	"gen":                 true,
+	"obj":                 true,
+	"generated":           true,
+	"intermediates":       true,
+	"outputs":             true,
+	"captures":            true,
+	"externalnativebuild": true,
+	"build-cache":         true,
+	"node_modules":        true,
+	"__pycache__":         true,
+	"target":              true,
+	"dist":                true,
+	"out":                 true,
 }
 
 var imageExtensions = map[string]bool{
@@ -74,7 +83,11 @@ func IsDotEntry(name string) bool {
 
 // IsBuildDir reports whether a directory name is a generated build/vendor directory.
 func IsBuildDir(name string) bool {
-	return buildDirNames[strings.ToLower(name)]
+	lower := strings.ToLower(name)
+	if buildDirNames[lower] {
+		return true
+	}
+	return strings.HasPrefix(lower, "cmake-build-")
 }
 
 // Classify returns the file kind, syntax language, and binary/image flags for a filename.
