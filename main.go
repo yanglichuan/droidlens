@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/yanglichuan/droidlens/internal/instance"
 	"github.com/yanglichuan/droidlens/internal/server"
 )
 
@@ -25,6 +26,17 @@ import (
 var embeddedWeb embed.FS
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "stop":
+			runStopCommand()
+			return
+		case "list", "ls":
+			runListCommand()
+			return
+		}
+	}
+
 	var (
 		port    = flag.Int("port", 8765, "HTTP port to listen on (0 for random free port)")
 		host    = flag.String("host", "127.0.0.1", "Host interface to bind")
@@ -62,6 +74,8 @@ func main() {
 	}
 
 	url := fmt.Sprintf("http://%s", listener.Addr().String())
+	unregister := instance.Register(url, targetDir)
+	defer unregister()
 	printBanner(targetDir, url)
 
 	if !*noOpen {
@@ -80,6 +94,30 @@ func main() {
 	defer cancel()
 	_ = httpServer.Shutdown(shutdownCtx)
 	log.Println("DroidLens stopped cleanly.")
+}
+
+func runStopCommand() {
+	stopped := instance.StopAll()
+	if len(stopped) == 0 {
+		fmt.Println("  ◆ No running DroidLens instances found.")
+		return
+	}
+	for _, rec := range stopped {
+		fmt.Printf("  ✓ Stopped PID %d  (%s · %s)\n", rec.PID, rec.URL, rec.Dir)
+	}
+	fmt.Printf("  ◆ Stopped %d DroidLens instance(s).\n", len(stopped))
+}
+
+func runListCommand() {
+	active := instance.List()
+	if len(active) == 0 {
+		fmt.Println("  ◆ No running DroidLens instances.")
+		return
+	}
+	fmt.Printf("  ◆ Running DroidLens instances (%d):\n", len(active))
+	for _, rec := range active {
+		fmt.Printf("  ├─ PID %-6d  %s  →  %s\n", rec.PID, rec.URL, rec.Dir)
+	}
 }
 
 func listenWithFallback(host string, preferredPort int) (net.Listener, error) {
