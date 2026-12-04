@@ -103,17 +103,46 @@
     el['mode-files'].addEventListener('click', () => setSidebarMode('files'));
     el['mode-search'].addEventListener('click', () => setSidebarMode('search'));
 
-    // Explorer controls
-    el['input-tree-filter'].addEventListener('input', (e) => {
-      state.treeFilter = e.target.value.trim().toLowerCase();
+    // Explorer controls (debounced + IME-safe for 20k+ file repos)
+    let filterTimer = null;
+    let isComposing = false;
+    const triggerTreeFilter = () => {
+      state.treeFilter = el['input-tree-filter'].value.trim().toLowerCase();
       el['btn-clear-tree-filter'].classList.toggle('hidden', !state.treeFilter);
       renderTree();
+    };
+    el['input-tree-filter'].addEventListener('compositionstart', () => { isComposing = true; });
+    el['input-tree-filter'].addEventListener('compositionend', () => {
+      isComposing = false;
+      clearTimeout(filterTimer);
+      triggerTreeFilter();
+    });
+    el['input-tree-filter'].addEventListener('input', () => {
+      el['btn-clear-tree-filter'].classList.toggle('hidden', !el['input-tree-filter'].value.trim());
+      if (isComposing) return;
+      clearTimeout(filterTimer);
+      filterTimer = setTimeout(triggerTreeFilter, 120);
     });
     el['btn-clear-tree-filter'].addEventListener('click', () => {
+      clearTimeout(filterTimer);
       el['input-tree-filter'].value = '';
       state.treeFilter = '';
       el['btn-clear-tree-filter'].classList.add('hidden');
       renderTree();
+    });
+
+    // Single delegated click listener for the entire file tree (O(1) listeners)
+    el['file-tree'].addEventListener('click', (e) => {
+      const row = e.target.closest('.tree-row');
+      if (!row) return;
+      if (row.dataset.dir !== undefined) {
+        const p = row.dataset.dir;
+        if (state.expandedDirs.has(p)) state.expandedDirs.delete(p);
+        else state.expandedDirs.add(p);
+        renderTree();
+      } else if (row.dataset.file) {
+        openFile(row.dataset.file);
+      }
     });
     el['toggle-hidden'].addEventListener('click', () => {
       state.showHidden = !state.showHidden;
@@ -205,6 +234,12 @@
     ]);
     state.scan = treeRes;
     state.overview = ovRes;
+    if (treeRes.files) {
+      for (let i = 0; i < treeRes.files.length; i++) {
+        treeRes.files[i]._lcPath = treeRes.files[i].path.toLowerCase();
+        treeRes.files[i]._lcName = treeRes.files[i].name.toLowerCase();
+      }
+    }
     el['project-name-label'].textContent = treeRes.rootName;
     el['status-scan'].textContent = `SCAN ${treeRes.scanMs.toFixed(1)}ms`;
     el['status-files'].textContent = `${treeRes.totalFiles} FILES`;
@@ -293,33 +328,80 @@
     });
   }
 
+  const MAX_FILTER_RESULTS = 200;
+  const MAX_TREE_ROWS = 800;
+
   function renderTree() {
     if (!state.scan || !state.scan.tree) return;
-    const isFiltering = Boolean(state.treeFilter || state.kindFilter);
+    if (state.treeFilter || state.kindFilter) {
+      renderFilteredFlatList();
+      return;
+    }
     const htmlParts = [];
-    renderTreeChildren(state.scan.tree.children || [], 0, isFiltering, htmlParts);
+    const budget = { rendered: 0, truncated: false };
+    renderTreeChildren(state.scan.tree.children || [], 0, htmlParts, budget);
+    if (budget.truncated) {
+      htmlParts.push(`<div class="outline-empty">Showing first ${MAX_TREE_ROWS} visible rows. Use Filter or ⌘K to jump directly.</div>`);
+    }
     el['file-tree'].innerHTML = htmlParts.length
       ? htmlParts.join('')
-      : '<div class="outline-empty">No matching files.</div>';
-    bindTreeRowClicks();
+      : '<div class="outline-empty">No files found.</div>';
   }
 
-  function nodeMatchesFilter(node) {
-    if (!node.isDir) {
-      if (state.kindFilter && node.kind !== state.kindFilter) return false;
-      if (state.treeFilter && !node.path.toLowerCase().includes(state.treeFilter)) return false;
-      return true;
+  function renderFilteredFlatList() {
+    const files = state.scan.files || [];
+    const term = state.treeFilter;
+    const kind = state.kindFilter;
+    const matched = [];
+    let totalMatches = 0;
+
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      if (kind && f.kind !== kind) continue;
+      if (term && !f._lcPath.includes(term)) continue;
+      totalMatches++;
+      if (matched.length < MAX_FILTER_RESULTS) {
+        matched.push(f);
+      }
     }
-    return (node.children || []).some(nodeMatchesFilter);
+
+    if (matched.length === 0) {
+      el['file-tree'].innerHTML = '<div class="outline-empty">No matching files.</div>';
+      return;
+    }
+
+    const parts = [];
+    if (totalMatches > MAX_FILTER_RESULTS) {
+      parts.push(`<div class="outline-empty" style="padding:6px 10px;text-align:left;font-family:var(--font-mono);font-size:10.5px">Showing ${MAX_FILTER_RESULTS} of ${totalMatches.toLocaleString()} matches — type more to narrow</div>`);
+    }
+    for (let i = 0; i < matched.length; i++) {
+      const f = matched[i];
+      const t = FT.get(f.kind);
+      const isActive = state.activeTab === f.path;
+      const slash = f.path.lastIndexOf('/');
+      const dirHint = slash > 0 ? f.path.slice(0, slash) : '';
+      parts.push(`<div class="tree-row ${isActive ? 'active' : ''}" data-file="${esc(f.path)}" title="${esc(f.path)}"
+        style="padding-left:10px;--active-color:${t.color};--active-bg:${t.bg}">
+        ${FT.badgeHTML(f.kind)}
+        <span class="tree-file-name" style="color:${t.text}">${esc(f.name)}</span>
+        <span class="tree-file-size" style="max-width:110px;overflow:hidden;text-overflow:ellipsis">${esc(dirHint || FT.formatBytes(f.size))}</span>
+      </div>`);
+    }
+    el['file-tree'].innerHTML = parts.join('');
   }
 
-  function renderTreeChildren(nodes, depth, isFiltering, out) {
-    for (const node of nodes) {
-      if (isFiltering && !nodeMatchesFilter(node)) continue;
+  function renderTreeChildren(nodes, depth, out, budget) {
+    for (let i = 0; i < nodes.length; i++) {
+      if (budget.rendered >= MAX_TREE_ROWS) {
+        budget.truncated = true;
+        return;
+      }
+      const node = nodes[i];
       const padLeft = 10 + depth * 14;
       const hiddenCls = node.isHidden ? 'is-hidden-entry' : '';
+      budget.rendered++;
       if (node.isDir) {
-        const isOpen = isFiltering || state.expandedDirs.has(node.path);
+        const isOpen = state.expandedDirs.has(node.path);
         const fColor = FT.folderColor(node.name);
         out.push(`<div class="tree-row ${hiddenCls}" data-dir="${esc(node.path)}" style="padding-left:${padLeft}px">
           <span class="tree-caret ${isOpen ? 'open' : ''}">▶</span>
@@ -330,7 +412,7 @@
           <span class="tree-dir-count">${node.fileCount || 0}</span>
         </div>`);
         if (isOpen && node.children) {
-          renderTreeChildren(node.children, depth + 1, isFiltering, out);
+          renderTreeChildren(node.children, depth + 1, out, budget);
         }
       } else {
         const t = FT.get(node.kind);
@@ -343,20 +425,6 @@
         </div>`);
       }
     }
-  }
-
-  function bindTreeRowClicks() {
-    el['file-tree'].querySelectorAll('[data-dir]').forEach((row) => {
-      row.addEventListener('click', () => {
-        const p = row.dataset.dir;
-        if (state.expandedDirs.has(p)) state.expandedDirs.delete(p);
-        else state.expandedDirs.add(p);
-        renderTree();
-      });
-    });
-    el['file-tree'].querySelectorAll('[data-file]').forEach((row) => {
-      row.addEventListener('click', () => openFile(row.dataset.file));
-    });
   }
 
   function collectAllDirPaths(node, set) {
