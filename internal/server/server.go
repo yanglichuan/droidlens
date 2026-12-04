@@ -312,6 +312,19 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+func expandHomeDir(p string) string {
+	trimmed := strings.Trim(strings.TrimSpace(p), `"'`)
+	if trimmed == "~" || strings.HasPrefix(trimmed, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			if trimmed == "~" {
+				return home
+			}
+			return filepath.Join(home, trimmed[2:])
+		}
+	}
+	return trimmed
+}
+
 func (s *Server) handleSwitchProject(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Path string `json:"path"`
@@ -320,7 +333,7 @@ func (s *Server) handleSwitchProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	target := strings.TrimSpace(body.Path)
+	target := expandHomeDir(body.Path)
 	if target == "" {
 		writeError(w, http.StatusBadRequest, "path is required")
 		return

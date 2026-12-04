@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -93,6 +94,16 @@ func resolveTargetDir(flagDir string, args []string) string {
 			log.Fatalf("getwd: %v", err)
 		}
 		return cwd
+	}
+	candidate = strings.Trim(strings.TrimSpace(candidate), `"'`)
+	if candidate == "~" || strings.HasPrefix(candidate, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			if candidate == "~" {
+				candidate = home
+			} else {
+				candidate = filepath.Join(home, candidate[2:])
+			}
+		}
 	}
 	abs, err := filepath.Abs(candidate)
 	if err != nil {
