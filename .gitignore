@@ -1,0 +1,15 @@
+# Binaries
+droidlens
+*.exe
+*.out
+dist/
+
+# OS & Editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Go
+*.test
+coverage.out
