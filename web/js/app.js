@@ -32,6 +32,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     bindDomRefs();
     bindEvents();
+    initTheme();
     initSidebarResize();
     loadProject();
     state.statsTimer = setInterval(refreshStats, 5000);
@@ -41,7 +42,8 @@
     const ids = [
       'btn-home', 'btn-project-switch', 'project-name-label', 'project-dropdown',
       'input-custom-path', 'btn-open-custom-path', 'sibling-projects-list',
-      'btn-quick-open', 'btn-toggle-outline', 'btn-refresh', 'btn-stop-server',
+      'btn-quick-open', 'btn-theme-switch', 'theme-icon', 'theme-label', 'theme-dropdown',
+      'btn-toggle-outline', 'btn-refresh', 'btn-stop-server',
       'mode-files', 'mode-search', 'panel-explorer', 'panel-search',
       'input-tree-filter', 'btn-clear-tree-filter', 'toggle-hidden', 'toggle-build',
       'toggle-compact', 'btn-collapse-all', 'btn-expand-all', 'kind-filter-strip',
@@ -67,14 +69,29 @@
       el['btn-toggle-outline'].classList.toggle('active');
     });
 
-    // Project switcher
+    // Project switcher & Theme switcher
     el['btn-project-switch'].addEventListener('click', (e) => {
       e.stopPropagation();
+      el['theme-dropdown'].classList.add('hidden');
       el['project-dropdown'].classList.toggle('hidden');
+    });
+    el['btn-theme-switch'].addEventListener('click', (e) => {
+      e.stopPropagation();
+      el['project-dropdown'].classList.add('hidden');
+      el['theme-dropdown'].classList.toggle('hidden');
+    });
+    el['theme-dropdown'].querySelectorAll('[data-theme-pick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        applyTheme(btn.dataset.themePick);
+        el['theme-dropdown'].classList.add('hidden');
+      });
     });
     document.addEventListener('click', (e) => {
       if (!el['project-dropdown'].contains(e.target) && e.target !== el['btn-project-switch']) {
         el['project-dropdown'].classList.add('hidden');
+      }
+      if (!el['theme-dropdown'].contains(e.target) && !el['btn-theme-switch'].contains(e.target)) {
+        el['theme-dropdown'].classList.add('hidden');
       }
     });
     el['btn-open-custom-path'].addEventListener('click', () => switchProject(el['input-custom-path'].value));
@@ -430,10 +447,31 @@
     updateStatus(t.label.toUpperCase(), file.path, t.color);
   }
 
+  const THEME_META = {
+    obsidian: { icon: '☾', label: 'Obsidian' },
+    daylight: { icon: '☀', label: 'Daylight' },
+    midnight: { icon: '✦', label: 'Midnight' }
+  };
+
+  function initTheme() {
+    applyTheme(localStorage.getItem('droidlens.theme') || 'obsidian');
+  }
+
+  function applyTheme(themeId) {
+    const id = THEME_META[themeId] ? themeId : 'obsidian';
+    document.documentElement.dataset.theme = id;
+    localStorage.setItem('droidlens.theme', id);
+    el['theme-icon'].textContent = THEME_META[id].icon;
+    el['theme-label'].textContent = THEME_META[id].label;
+    el['theme-dropdown'].querySelectorAll('[data-theme-pick]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.themePick === id);
+    });
+  }
+
   function updateStatus(label, pathText, color) {
     el['status-file-badge'].textContent = label;
     el['status-file-badge'].style.color = color;
-    el['status-file-badge'].style.background = `${color}22`;
+    el['status-file-badge'].style.background = 'var(--bg-surface)';
     el['status-path'].textContent = pathText;
   }
 

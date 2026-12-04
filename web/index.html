@@ -9,6 +9,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/styles.css" />
+  <script>
+    (function(){var t=localStorage.getItem('droidlens.theme')||'obsidian';document.documentElement.dataset.theme=t;})();
+  </script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -54,6 +57,27 @@
       </div>
 
       <div class="topbar-right">
+        <div class="theme-switcher-wrap">
+          <button id="btn-theme-switch" class="icon-pill-btn" title="Switch Color Theme (Obsidian / Daylight / Midnight)">
+            <span id="theme-icon">☾</span>
+            <span id="theme-label">Obsidian</span>
+          </button>
+          <div id="theme-dropdown" class="theme-dropdown hidden">
+            <button class="theme-option" data-theme-pick="obsidian">
+              <span class="theme-swatch" style="background:linear-gradient(135deg,#07090e 50%,#c084fc 50%)"></span>
+              <span>Obsidian Dark</span>
+            </button>
+            <button class="theme-option" data-theme-pick="daylight">
+              <span class="theme-swatch" style="background:linear-gradient(135deg,#f8fafc 50%,#7e22ce 50%)"></span>
+              <span>Daylight Light</span>
+            </button>
+            <button class="theme-option" data-theme-pick="midnight">
+              <span class="theme-swatch" style="background:linear-gradient(135deg,#0b1021 50%,#38bdf8 50%)"></span>
+              <span>Midnight Blue</span>
+            </button>
+          </div>
+        </div>
+
         <button id="btn-toggle-outline" class="icon-pill-btn active" title="Toggle Symbol Outline">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
