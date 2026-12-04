@@ -19,25 +19,29 @@ type Options struct {
 
 // Node represents a directory or file in the project tree.
 type Node struct {
-	Name      string        `json:"name"`
-	Path      string        `json:"path"`
-	IsDir     bool          `json:"isDir"`
-	Size      int64         `json:"size,omitempty"`
-	Kind      filetype.Kind `json:"kind,omitempty"`
-	Language  string        `json:"language,omitempty"`
-	IsHidden  bool          `json:"isHidden,omitempty"`
-	FileCount int           `json:"fileCount,omitempty"`
-	Children  []*Node       `json:"children,omitempty"`
+	Name       string        `json:"name"`
+	Path       string        `json:"path"`
+	IsDir      bool          `json:"isDir"`
+	Size       int64         `json:"size,omitempty"`
+	ModTime    int64         `json:"modTime,omitempty"`
+	CreateTime int64         `json:"createTime,omitempty"`
+	Kind       filetype.Kind `json:"kind,omitempty"`
+	Language   string        `json:"language,omitempty"`
+	IsHidden   bool          `json:"isHidden,omitempty"`
+	FileCount  int           `json:"fileCount,omitempty"`
+	Children   []*Node       `json:"children,omitempty"`
 }
 
 // FlatFile is a compact file entry used by Quick Open and search indexing.
 type FlatFile struct {
-	Name     string        `json:"name"`
-	Path     string        `json:"path"`
-	Size     int64         `json:"size"`
-	Kind     filetype.Kind `json:"kind"`
-	Language string        `json:"language"`
-	IsBinary bool          `json:"isBinary"`
+	Name       string        `json:"name"`
+	Path       string        `json:"path"`
+	Size       int64         `json:"size"`
+	ModTime    int64         `json:"modTime"`
+	CreateTime int64         `json:"createTime"`
+	Kind       filetype.Kind `json:"kind"`
+	Language   string        `json:"language"`
+	IsBinary   bool          `json:"isBinary"`
 }
 
 // KindStat summarizes file counts and byte sizes per semantic file kind.
@@ -153,35 +157,45 @@ func (a *scanAccumulator) processEntry(parentAbs, parentRel string, entry os.Dir
 		}
 		a.totalDirs++
 		dirNode, _ := a.walkDir(childAbs, childRel, name)
+		if info, err := entry.Info(); err == nil {
+			dirNode.ModTime = info.ModTime().Unix()
+			dirNode.CreateTime = fileBirthTime(info)
+		}
 		return dirNode
 	}
 	return a.buildFileNode(childRel, name, entry)
 }
 
 func (a *scanAccumulator) buildFileNode(relPath, name string, entry os.DirEntry) *Node {
-	var size int64
+	var size, modTime, createTime int64
 	if info, err := entry.Info(); err == nil {
 		size = info.Size()
+		modTime = info.ModTime().Unix()
+		createTime = fileBirthTime(info)
 	}
 	meta := filetype.Classify(name)
 	a.totalBytes += size
 	a.recordKindStat(meta.Kind, size)
 	a.files = append(a.files, FlatFile{
-		Name:     name,
-		Path:     relPath,
-		Size:     size,
-		Kind:     meta.Kind,
-		Language: meta.Language,
-		IsBinary: meta.IsBinary,
+		Name:       name,
+		Path:       relPath,
+		Size:       size,
+		ModTime:    modTime,
+		CreateTime: createTime,
+		Kind:       meta.Kind,
+		Language:   meta.Language,
+		IsBinary:   meta.IsBinary,
 	})
 	return &Node{
-		Name:     name,
-		Path:     relPath,
-		IsDir:    false,
-		Size:     size,
-		Kind:     meta.Kind,
-		Language: meta.Language,
-		IsHidden: filetype.IsDotEntry(name),
+		Name:       name,
+		Path:       relPath,
+		IsDir:      false,
+		Size:       size,
+		ModTime:    modTime,
+		CreateTime: createTime,
+		Kind:       meta.Kind,
+		Language:   meta.Language,
+		IsHidden:   filetype.IsDotEntry(name),
 	}
 }
 

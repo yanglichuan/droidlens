@@ -140,6 +140,17 @@
               <button id="btn-collapse-all" class="toggle-chip icon-only" title="Collapse All Folders">⊟</button>
               <button id="btn-expand-all" class="toggle-chip icon-only" title="Expand All Folders">⊞</button>
             </div>
+            <div class="tree-sort-row">
+              <span class="sort-label">Sort</span>
+              <select id="select-sort-by" class="kind-select" title="Sort files and folders">
+                <option value="name">Name (名称)</option>
+                <option value="mtime">Modified (修改时间)</option>
+                <option value="ctime">Created (创建时间)</option>
+                <option value="size">Size (文件大小)</option>
+                <option value="kind">Type (文件类型)</option>
+              </select>
+              <button id="btn-sort-order" class="toggle-chip icon-only" title="Toggle Ascending / Descending">↑</button>
+            </div>
             <div id="kind-filter-strip" class="kind-filter-strip"></div>
           </div>
           <div id="file-tree" class="file-tree" role="tree"></div>

@@ -14,6 +14,8 @@
     compactDirs: true,
     treeFilter: '',
     kindFilter: '',
+    sortBy: localStorage.getItem('droidlens.sortBy') || 'name',
+    sortDesc: localStorage.getItem('droidlens.sortDesc') === '1',
     expandedDirs: new Set(['', 'app', 'app/src', 'app/src/main']),
     tabs: [],
     activeTab: '__overview__',
@@ -46,7 +48,7 @@
       'btn-toggle-outline', 'btn-refresh', 'btn-stop-server',
       'mode-files', 'mode-search', 'panel-explorer', 'panel-search',
       'input-tree-filter', 'btn-clear-tree-filter', 'toggle-hidden', 'toggle-build',
-      'toggle-compact', 'btn-collapse-all', 'btn-expand-all', 'kind-filter-strip',
+      'toggle-compact', 'btn-collapse-all', 'btn-expand-all', 'select-sort-by', 'btn-sort-order', 'kind-filter-strip',
       'file-tree', 'input-search-query', 'btn-run-search', 'opt-case', 'opt-regex',
       'opt-search-kind', 'search-meta', 'search-results', 'sidebar', 'sidebar-resizer',
       'tabs-bar', 'file-toolbar', 'viewport', 'outline-panel', 'outline-count', 'outline-list',
@@ -181,6 +183,22 @@
     });
     el['btn-expand-all'].addEventListener('click', () => {
       if (state.scan) collectAllDirPaths(state.scan.tree, state.expandedDirs);
+      renderTree();
+    });
+    el['select-sort-by'].value = state.sortBy;
+    el['btn-sort-order'].textContent = state.sortDesc ? '↓' : '↑';
+    el['select-sort-by'].addEventListener('change', (e) => {
+      state.sortBy = e.target.value;
+      state.sortDesc = state.sortBy === 'mtime' || state.sortBy === 'ctime' || state.sortBy === 'size';
+      localStorage.setItem('droidlens.sortBy', state.sortBy);
+      localStorage.setItem('droidlens.sortDesc', state.sortDesc ? '1' : '0');
+      el['btn-sort-order'].textContent = state.sortDesc ? '↓' : '↑';
+      renderTree();
+    });
+    el['btn-sort-order'].addEventListener('click', () => {
+      state.sortDesc = !state.sortDesc;
+      localStorage.setItem('droidlens.sortDesc', state.sortDesc ? '1' : '0');
+      el['btn-sort-order'].textContent = state.sortDesc ? '↓' : '↑';
       renderTree();
     });
 
@@ -412,62 +430,105 @@
       : '<div class="outline-empty">No files found.</div>';
   }
 
+  function compareEntries(a, b) {
+    if (Boolean(a.isDir) !== Boolean(b.isDir)) {
+      return a.isDir ? -1 : 1;
+    }
+    let diff = 0;
+    if (state.sortBy === 'mtime') {
+      diff = (a.modTime || 0) - (b.modTime || 0);
+    } else if (state.sortBy === 'ctime') {
+      diff = (a.createTime || 0) - (b.createTime || 0);
+    } else if (state.sortBy === 'size') {
+      diff = (a.size || 0) - (b.size || 0);
+    } else if (state.sortBy === 'kind') {
+      diff = String(a.kind || '').localeCompare(String(b.kind || ''));
+    }
+    if (diff === 0) {
+      diff = a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+    }
+    return state.sortDesc ? -diff : diff;
+  }
+
+  function formatShortTime(unixSec) {
+    if (!unixSec) return '';
+    const d = new Date(unixSec * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    const now = new Date();
+    if (d.getFullYear() === now.getFullYear()) {
+      return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function rowMetaHint(entry, fallbackText) {
+    if (state.sortBy === 'mtime') return formatShortTime(entry.modTime);
+    if (state.sortBy === 'ctime') return formatShortTime(entry.createTime);
+    return fallbackText;
+  }
+
   function renderFilteredFlatList() {
     const files = state.scan.files || [];
     const term = state.treeFilter;
     const kind = state.kindFilter;
     const matched = [];
-    let totalMatches = 0;
 
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
       if (kind && f.kind !== kind) continue;
       if (term && !f._lcPath.includes(term)) continue;
-      totalMatches++;
-      if (matched.length < MAX_FILTER_RESULTS) {
-        matched.push(f);
-      }
+      matched.push(f);
     }
-
-    if (matched.length === 0) {
+    const totalMatches = matched.length;
+    if (totalMatches === 0) {
       el['file-tree'].innerHTML = '<div class="outline-empty">No matching files.</div>';
       return;
     }
+
+    if (state.sortBy !== 'name' || state.sortDesc) {
+      matched.sort(compareEntries);
+    }
+    const visible = matched.slice(0, MAX_FILTER_RESULTS);
 
     const parts = [];
     if (totalMatches > MAX_FILTER_RESULTS) {
       parts.push(`<div class="outline-empty" style="padding:6px 10px;text-align:left;font-family:var(--font-mono);font-size:10.5px">Showing ${MAX_FILTER_RESULTS} of ${totalMatches.toLocaleString()} matches — type more to narrow</div>`);
     }
-    for (let i = 0; i < matched.length; i++) {
-      const f = matched[i];
+    for (let i = 0; i < visible.length; i++) {
+      const f = visible[i];
       const t = FT.get(f.kind);
       const isActive = state.activeTab === f.path;
       const slash = f.path.lastIndexOf('/');
       const dirHint = slash > 0 ? f.path.slice(0, slash) : '';
+      const rightLabel = rowMetaHint(f, dirHint || FT.formatBytes(f.size));
       parts.push(`<div class="tree-row ${isActive ? 'active' : ''}" data-file="${esc(f.path)}" title="${esc(f.path)}"
         style="padding-left:10px;--active-color:${t.color};--active-bg:${t.bg}">
         ${FT.badgeHTML(f.kind)}
         <span class="tree-file-name" style="color:${t.text}">${esc(f.name)}</span>
         <button class="tree-copy-btn" data-copy-path="${esc(f.path)}" title="Copy relative path (Alt+Click for absolute)">⧉</button>
-        <span class="tree-file-size" style="max-width:110px;overflow:hidden;text-overflow:ellipsis">${esc(dirHint || FT.formatBytes(f.size))}</span>
+        <span class="tree-file-size" style="max-width:110px;overflow:hidden;text-overflow:ellipsis">${esc(rightLabel)}</span>
       </div>`);
     }
     el['file-tree'].innerHTML = parts.join('');
   }
 
   function renderTreeChildren(nodes, depth, out, budget) {
-    for (let i = 0; i < nodes.length; i++) {
+    const ordered = (state.sortBy === 'name' && !state.sortDesc) ? nodes : [...nodes].sort(compareEntries);
+    for (let i = 0; i < ordered.length; i++) {
       if (budget.rendered >= MAX_TREE_ROWS) {
         budget.truncated = true;
         return;
       }
-      const node = nodes[i];
+      const node = ordered[i];
       const padLeft = 10 + depth * 14;
       const hiddenCls = node.isHidden ? 'is-hidden-entry' : '';
       budget.rendered++;
       if (node.isDir) {
         const isOpen = state.expandedDirs.has(node.path);
         const fColor = FT.folderColor(node.name);
+        const dirRight = (state.sortBy === 'mtime' || state.sortBy === 'ctime')
+          ? rowMetaHint(node, String(node.fileCount || 0))
+          : String(node.fileCount || 0);
         out.push(`<div class="tree-row ${hiddenCls}" data-dir="${esc(node.path)}" style="padding-left:${padLeft}px">
           <span class="tree-caret ${isOpen ? 'open' : ''}">▶</span>
           <svg class="folder-icon" viewBox="0 0 24 24" fill="${fColor}" opacity="${isOpen ? '0.95' : '0.78'}">
@@ -475,7 +536,7 @@
           </svg>
           <span class="tree-dir-name">${esc(node.name)}</span>
           <button class="tree-copy-btn" data-copy-path="${esc(node.path)}" title="Copy folder path (Alt+Click for absolute)">⧉</button>
-          <span class="tree-dir-count">${node.fileCount || 0}</span>
+          <span class="tree-dir-count">${esc(dirRight)}</span>
         </div>`);
         if (isOpen && node.children) {
           renderTreeChildren(node.children, depth + 1, out, budget);
@@ -483,12 +544,13 @@
       } else {
         const t = FT.get(node.kind);
         const isActive = state.activeTab === node.path;
+        const fileRight = rowMetaHint(node, FT.formatBytes(node.size));
         out.push(`<div class="tree-row ${isActive ? 'active' : ''} ${hiddenCls}" data-file="${esc(node.path)}"
           style="padding-left:${padLeft + 14}px;--active-color:${t.color};--active-bg:${t.bg}">
           ${FT.badgeHTML(node.kind)}
           <span class="tree-file-name" style="color:${t.text}">${esc(node.name)}</span>
           <button class="tree-copy-btn" data-copy-path="${esc(node.path)}" title="Copy relative path (Alt+Click for absolute)">⧉</button>
-          <span class="tree-file-size">${FT.formatBytes(node.size)}</span>
+          <span class="tree-file-size">${esc(fileRight)}</span>
         </div>`);
       }
     }

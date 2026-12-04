@@ -525,11 +525,19 @@ html, body {
   padding: 0 4px;
 }
 
-.tree-toggles, .search-options-row {
+.tree-toggles, .search-options-row, .tree-sort-row {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+}
+.sort-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .toggle-chip {
