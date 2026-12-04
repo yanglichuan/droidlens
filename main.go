@@ -51,10 +51,9 @@ func main() {
 		log.Fatalf("init server: %v", err)
 	}
 
-	addr := fmt.Sprintf("%s:%d", *host, *port)
-	listener, err := net.Listen("tcp", addr)
+	listener, err := listenWithFallback(*host, *port)
 	if err != nil {
-		log.Fatalf("listen %s: %v", addr, err)
+		log.Fatalf("listen %s:%d: %v", *host, *port, err)
 	}
 
 	httpServer := &http.Server{
@@ -81,6 +80,19 @@ func main() {
 	defer cancel()
 	_ = httpServer.Shutdown(shutdownCtx)
 	log.Println("DroidLens stopped cleanly.")
+}
+
+func listenWithFallback(host string, preferredPort int) (net.Listener, error) {
+	if preferredPort == 0 {
+		return net.Listen("tcp", fmt.Sprintf("%s:0", host))
+	}
+	for offset := 0; offset < 50; offset++ {
+		ln, err := net.Listen("tcp", fmt.Sprintf("%s:%d", host, preferredPort+offset))
+		if err == nil {
+			return ln, nil
+		}
+	}
+	return net.Listen("tcp", fmt.Sprintf("%s:0", host))
 }
 
 func resolveTargetDir(flagDir string, args []string) string {
