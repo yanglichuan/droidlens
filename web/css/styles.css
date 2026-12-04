@@ -897,11 +897,12 @@ html, body {
 .file-meta-pill {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-secondary);
-  background: rgba(15, 23, 42, 0.7);
-  border: 1px solid var(--border-subtle);
-  padding: 2px 8px;
-  border-radius: 5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  padding: 3px 9px;
+  border-radius: 6px;
 }
 
 .view-mode-group {
@@ -1486,6 +1487,49 @@ html, body {
   background: var(--bg-void);
   padding: 2px 6px;
   border-radius: 4px;
+}
+
+/* Daylight Light contrast overrides for semantic pills & controls */
+:root[data-theme="daylight"] .stop-server-btn {
+  background: rgba(220, 38, 38, 0.10);
+  border-color: #dc2626;
+  color: #b91c1c;
+}
+:root[data-theme="daylight"] .stop-server-btn:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
+:root[data-theme="daylight"] .toggle-chip.active {
+  background: rgba(3, 105, 161, 0.12);
+  border-color: #0284c7;
+  color: #0369a1;
+}
+:root[data-theme="daylight"] .search-hl {
+  background: rgba(250, 204, 21, 0.55);
+  color: #713f12;
+}
+:root[data-theme="daylight"] .meta-tag {
+  color: #1e293b;
+}
+:root[data-theme="daylight"] .meta-tag.perm {
+  color: #be123c;
+  border-color: rgba(225, 29, 72, 0.45);
+  background: rgba(225, 29, 72, 0.08);
+}
+:root[data-theme="daylight"] .meta-tag.mod {
+  color: #047857;
+  border-color: rgba(5, 150, 105, 0.45);
+  background: rgba(5, 150, 105, 0.08);
+}
+:root[data-theme="daylight"] .md-preview blockquote {
+  color: #334155;
+}
+:root[data-theme="daylight"] .tab-close:hover {
+  color: #dc2626;
+}
+:root[data-theme="daylight"] .mode-tab.active {
+  color: #059669;
+  border-bottom-color: #059669;
 }
 
 /* Scrollbars */
