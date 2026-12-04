@@ -132,7 +132,21 @@
     });
 
     // Single delegated click listener for the entire file tree (O(1) listeners)
-    el['file-tree'].addEventListener('click', (e) => {
+    el['file-tree'].addEventListener('click', async (e) => {
+      const copyBtn = e.target.closest('.tree-copy-btn');
+      if (copyBtn) {
+        e.stopPropagation();
+        const rel = copyBtn.dataset.copyPath || '';
+        const text = e.altKey ? buildAbsPath(rel) : rel;
+        await copyToClipboard(text);
+        copyBtn.textContent = '✓';
+        copyBtn.classList.add('copied');
+        setTimeout(() => {
+          copyBtn.textContent = '⧉';
+          copyBtn.classList.remove('copied');
+        }, 1000);
+        return;
+      }
       const row = e.target.closest('.tree-row');
       if (!row) return;
       if (row.dataset.dir !== undefined) {
@@ -384,6 +398,7 @@
         style="padding-left:10px;--active-color:${t.color};--active-bg:${t.bg}">
         ${FT.badgeHTML(f.kind)}
         <span class="tree-file-name" style="color:${t.text}">${esc(f.name)}</span>
+        <button class="tree-copy-btn" data-copy-path="${esc(f.path)}" title="Copy relative path (Alt+Click for absolute)">⧉</button>
         <span class="tree-file-size" style="max-width:110px;overflow:hidden;text-overflow:ellipsis">${esc(dirHint || FT.formatBytes(f.size))}</span>
       </div>`);
     }
@@ -409,6 +424,7 @@
             <path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/>
           </svg>
           <span class="tree-dir-name">${esc(node.name)}</span>
+          <button class="tree-copy-btn" data-copy-path="${esc(node.path)}" title="Copy folder path (Alt+Click for absolute)">⧉</button>
           <span class="tree-dir-count">${node.fileCount || 0}</span>
         </div>`);
         if (isOpen && node.children) {
@@ -421,6 +437,7 @@
           style="padding-left:${padLeft + 14}px;--active-color:${t.color};--active-bg:${t.bg}">
           ${FT.badgeHTML(node.kind)}
           <span class="tree-file-name" style="color:${t.text}">${esc(node.name)}</span>
+          <button class="tree-copy-btn" data-copy-path="${esc(node.path)}" title="Copy relative path (Alt+Click for absolute)">⧉</button>
           <span class="tree-file-size">${FT.formatBytes(node.size)}</span>
         </div>`);
       }
@@ -543,6 +560,37 @@
     el['status-path'].textContent = pathText;
   }
 
+  function buildAbsPath(relPath) {
+    const root = (state.scan && state.scan.rootPath) ? state.scan.rootPath.replace(/\/+$/, '') : '';
+    if (!root) return relPath;
+    return relPath ? `${root}/${relPath}` : root;
+  }
+
+  async function copyToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+  }
+
+  function flashButtonLabel(btn, doneText) {
+    const orig = btn.textContent;
+    btn.textContent = doneText;
+    btn.classList.add('active');
+    setTimeout(() => {
+      btn.textContent = orig;
+      btn.classList.remove('active');
+    }, 1200);
+  }
+
   function renderFileToolbar(file) {
     const t = FT.get(file.kind);
     const isMd = file.kind === 'markdown';
@@ -564,12 +612,14 @@
     el['file-toolbar'].classList.remove('hidden');
     el['file-toolbar'].style.setProperty('--bar-tint', t.bg);
     el['file-toolbar'].innerHTML = `
-      <div class="breadcrumb-path">${FT.badgeHTML(file.kind)} <span>${crumb}</span></div>
+      <div class="breadcrumb-path" id="breadcrumb-copy" style="cursor:pointer" title="Click to copy relative path">${FT.badgeHTML(file.kind)} <span>${crumb}</span></div>
       <div class="file-toolbar-actions">
         ${modeToggle}
         <span class="file-meta-pill">${file.lines ? `${file.lines} lines · ` : ''}${FT.formatBytes(file.size)}</span>
+        <button id="btn-copy-rel-path" class="toggle-chip" title="Copy relative file path">Copy Path</button>
+        <button id="btn-copy-abs-path" class="toggle-chip" title="Copy full absolute file path">Copy Abs</button>
         <button id="btn-wrap-lines" class="toggle-chip ${state.wrapLines ? 'active' : ''}">Wrap</button>
-        <button id="btn-copy-code" class="toggle-chip">Copy</button>
+        <button id="btn-copy-code" class="toggle-chip">Copy Code</button>
       </div>
     `;
 
@@ -579,6 +629,27 @@
         renderActiveView();
       });
     });
+    const relBtn = document.getElementById('btn-copy-rel-path');
+    if (relBtn) {
+      relBtn.addEventListener('click', async () => {
+        await copyToClipboard(file.path);
+        flashButtonLabel(relBtn, 'Copied!');
+      });
+    }
+    const crumbEl = document.getElementById('breadcrumb-copy');
+    if (crumbEl && relBtn) {
+      crumbEl.addEventListener('click', async () => {
+        await copyToClipboard(file.path);
+        flashButtonLabel(relBtn, 'Copied!');
+      });
+    }
+    const absBtn = document.getElementById('btn-copy-abs-path');
+    if (absBtn) {
+      absBtn.addEventListener('click', async () => {
+        await copyToClipboard(buildAbsPath(file.path));
+        flashButtonLabel(absBtn, 'Copied!');
+      });
+    }
     const wrapBtn = document.getElementById('btn-wrap-lines');
     if (wrapBtn) {
       wrapBtn.addEventListener('click', () => {
@@ -590,9 +661,8 @@
     if (copyBtn) {
       copyBtn.addEventListener('click', async () => {
         if (!file.content) return;
-        await navigator.clipboard.writeText(file.content);
-        copyBtn.textContent = 'Copied!';
-        setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1200);
+        await copyToClipboard(file.content);
+        flashButtonLabel(copyBtn, 'Copied!');
       });
     }
   }

@@ -686,6 +686,32 @@ html, body {
   flex-shrink: 0;
 }
 
+.tree-copy-btn {
+  opacity: 0;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 0.12s, color 0.12s, border-color 0.12s;
+}
+.tree-row:hover .tree-copy-btn,
+.tree-copy-btn.copied {
+  opacity: 1;
+}
+.tree-copy-btn:hover {
+  color: var(--accent-brand);
+  border-color: var(--accent-brand);
+}
+.tree-copy-btn.copied {
+  color: var(--accent-brand);
+  border-color: var(--accent-brand);
+}
+
 /* ==================== SEARCH PANEL ==================== */
 .search-input-row { display: flex; gap: 6px; }
 .mini-accent-btn {
