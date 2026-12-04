@@ -52,7 +52,8 @@
       'tabs-bar', 'file-toolbar', 'viewport', 'outline-panel', 'outline-count', 'outline-list',
       'status-file-badge', 'status-path', 'status-scan', 'status-files', 'status-mem',
       'modal-quick-open', 'input-quick-open', 'quick-open-list',
-      'modal-stop', 'btn-cancel-stop', 'btn-confirm-stop', 'stopped-overlay', 'stopped-stats'
+      'modal-stop', 'btn-cancel-stop', 'btn-confirm-stop', 'stopped-overlay', 'stopped-stats',
+      'context-menu'
     ];
     ids.forEach((id) => { el[id] = document.getElementById(id); });
   }
@@ -217,6 +218,55 @@
       if (e.target === el['modal-stop']) el['modal-stop'].classList.add('hidden');
     });
     el['btn-confirm-stop'].addEventListener('click', executeStopServer);
+
+    // Right-click context menu on file tree & tabs
+    let ctxTargetPath = '';
+    const hideContextMenu = () => { el['context-menu'].classList.add('hidden'); };
+    const showContextMenu = (e, relPath) => {
+      if (!relPath) return;
+      e.preventDefault();
+      ctxTargetPath = relPath;
+      const menu = el['context-menu'];
+      menu.classList.remove('hidden');
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const mw = menu.offsetWidth || 215;
+      const mh = menu.offsetHeight || 155;
+      menu.style.left = `${Math.min(e.clientX, vw - mw - 8)}px`;
+      menu.style.top = `${Math.min(e.clientY, vh - mh - 8)}px`;
+    };
+    el['file-tree'].addEventListener('contextmenu', (e) => {
+      const row = e.target.closest('.tree-row');
+      if (!row) return;
+      const rel = row.dataset.file || row.dataset.dir || '';
+      showContextMenu(e, rel);
+    });
+    el['tabs-bar'].addEventListener('contextmenu', (e) => {
+      const tab = e.target.closest('[data-tab]');
+      if (!tab || tab.dataset.tab === '__overview__') return;
+      showContextMenu(e, tab.dataset.tab);
+    });
+    el['context-menu'].addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-ctx-action]');
+      if (!btn || !ctxTargetPath) return;
+      const action = btn.dataset.ctxAction;
+      hideContextMenu();
+      if (action === 'open-external') {
+        await openExternal(ctxTargetPath, false);
+      } else if (action === 'reveal-finder') {
+        await openExternal(ctxTargetPath, true);
+      } else if (action === 'copy-rel') {
+        await copyToClipboard(ctxTargetPath);
+      } else if (action === 'copy-abs') {
+        await copyToClipboard(buildAbsPath(ctxTargetPath));
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (!el['context-menu'].contains(e.target)) hideContextMenu();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') hideContextMenu();
+    });
 
     // Global keyboard shortcuts
     document.addEventListener('keydown', (e) => {
@@ -560,6 +610,18 @@
     el['status-path'].textContent = pathText;
   }
 
+  async function openExternal(relPath, reveal = false) {
+    const res = await fetch('/api/open', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: relPath, reveal })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.error || 'Failed to open with external app');
+    }
+  }
+
   function buildAbsPath(relPath) {
     const root = (state.scan && state.scan.rootPath) ? state.scan.rootPath.replace(/\/+$/, '') : '';
     if (!root) return relPath;
@@ -616,6 +678,7 @@
       <div class="file-toolbar-actions">
         ${modeToggle}
         <span class="file-meta-pill">${file.lines ? `${file.lines} lines · ` : ''}${FT.formatBytes(file.size)}</span>
+        <button id="btn-open-external" class="toggle-chip" title="Open file with OS default application">↗ Open</button>
         <button id="btn-copy-rel-path" class="toggle-chip" title="Copy relative file path">Copy Path</button>
         <button id="btn-copy-abs-path" class="toggle-chip" title="Copy full absolute file path">Copy Abs</button>
         <button id="btn-wrap-lines" class="toggle-chip ${state.wrapLines ? 'active' : ''}">Wrap</button>
@@ -629,6 +692,10 @@
         renderActiveView();
       });
     });
+    const openExtBtn = document.getElementById('btn-open-external');
+    if (openExtBtn) {
+      openExtBtn.addEventListener('click', () => openExternal(file.path, false));
+    }
     const relBtn = document.getElementById('btn-copy-rel-path');
     if (relBtn) {
       relBtn.addEventListener('click', async () => {

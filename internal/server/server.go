@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -110,6 +111,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("GET /api/stats", s.handleStats)
 	s.mux.HandleFunc("POST /api/refresh", s.handleRefresh)
 	s.mux.HandleFunc("POST /api/project", s.handleSwitchProject)
+	s.mux.HandleFunc("POST /api/open", s.handleOpenExternal)
 	s.mux.HandleFunc("POST /api/shutdown", s.handleShutdown)
 	s.mux.Handle("/", http.FileServer(http.FS(s.webFS)))
 }
@@ -353,6 +355,56 @@ func (s *Server) handleSwitchProject(w http.ResponseWriter, r *http.Request) {
 	s.scanCache = make(map[cacheKey]*scanner.ScanResult)
 	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "rootPath": absTarget})
+}
+
+func (s *Server) handleOpenExternal(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Path   string `json:"path"`
+		Reveal bool   `json:"reveal"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	absPath, err := s.safeResolvePath(body.Path)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if _, err := os.Stat(absPath); err != nil {
+		writeError(w, http.StatusNotFound, "path does not exist")
+		return
+	}
+	if err := openWithOSDefault(absPath, body.Reveal); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "path": absPath})
+}
+
+func openWithOSDefault(absPath string, reveal bool) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		if reveal {
+			cmd = exec.Command("open", "-R", absPath)
+		} else {
+			cmd = exec.Command("open", absPath)
+		}
+	case "windows":
+		if reveal {
+			cmd = exec.Command("explorer", "/select,"+absPath)
+		} else {
+			cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", absPath)
+		}
+	default:
+		target := absPath
+		if reveal {
+			target = filepath.Dir(absPath)
+		}
+		cmd = exec.Command("xdg-open", target)
+	}
+	return cmd.Start()
 }
 
 func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {
